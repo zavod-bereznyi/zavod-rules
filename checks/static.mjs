@@ -1,6 +1,8 @@
 // ДОКУМЕНТ: checks/static.mjs — проверка «static» хранилища правил «Завода»
-// ВЕРСИЯ: v0.2  СТАТУС: DRAFT
-// ДАТА СОЗДАНИЯ: 2026-12-19 23:00 +02:00  ДАТА ОБНОВЛЕНИЯ: 2026-12-19 23:36 +02:00 (v0.2: REL480 L-480-CI-01 — файлы правил
+// ВЕРСИЯ: v0.3  СТАТУС: DRAFT
+// ДАТА СОЗДАНИЯ: 2026-12-19 23:00 +02:00  ДАТА ОБНОВЛЕНИЯ: 2026-12-19 23:50 +02:00 (v0.3: REL481 L-481-CI-01 — папки zavod,
+//   zavod/rules и все части пути реестра и файлов — не символические ссылки (lstat), проверка до чтения реестра;
+//   v0.2: REL480 L-480-CI-01 — файлы правил
 //   и всё в папке zavod/rules — только обычные файлы: символическая ссылка (в том числе наружу) — FILES_NOT_REGULAR)
 // ИСПОЛНИТЕЛЬ: Claude (аккаунт 1, сервер)
 // НАЗНАЧЕНИЕ: проверить реестр правил так же строго, как ядро (rules_gate.mjs parseRegistry), но своим кодом:
@@ -46,6 +48,22 @@ function ed25519Line(text) {
   return null;
 }
 
+// v0.3 (REL481 L-481-CI-01): ни одна часть пути внутри хранилища — ни папка zavod, ни zavod/rules, ни сам файл — не может
+// быть символической ссылкой: иначе ссылка на всю папку разыменовалась бы до walk() и чтения реестра.
+function noLinkPath(rel) {
+  const parts = rel.split('/');
+  for (let i = 1; i <= parts.length; i += 1) {
+    const p = parts.slice(0, i).join('/');
+    const abs = join(root, p);
+    const st = lstatOrNull(abs);   // висячая ссылка: existsSync = false, но lstat её видит
+    if (st && st.isSymbolicLink()) fail('FILES_NOT_REGULAR', p);
+  }
+}
+function lstatOrNull(abs) { try { return lstatSync(abs); } catch { return null; } }
+if (!safePath(regRel)) fail('REGISTRY_READ', 'unsafe registry path');
+noLinkPath(RULES_DIR);
+noLinkPath(regRel);
+
 let reg;
 try { reg = JSON.parse(readFileSync(join(root, regRel), 'utf8')); } catch (e) { fail('REGISTRY_READ', e.message); }
 if (!reg || typeof reg !== 'object' || Array.isArray(reg)) fail('REGISTRY_BAD', 'not object');
@@ -61,7 +79,7 @@ for (const f of reg.files) {
   if (seen.has(f)) fail('FILES_BAD', `duplicate ${f}`);
   seen.add(f);
   const abs = join(root, f);
-  if (existsSync(abs) && lstatSync(abs).isSymbolicLink()) fail('FILES_NOT_REGULAR', f);
+  noLinkPath(f);
   if (!existsSync(abs) || !statSync(abs).isFile()) fail('FILES_MISSING', f);
 }
 if (!seen.has(KEY_FILE)) fail('KEY_NOT_LISTED', KEY_FILE);
