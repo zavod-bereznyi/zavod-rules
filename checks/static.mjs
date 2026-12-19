@@ -1,6 +1,7 @@
 // ДОКУМЕНТ: checks/static.mjs — проверка «static» хранилища правил «Завода»
-// ВЕРСИЯ: v0.1  СТАТУС: DRAFT
-// ДАТА СОЗДАНИЯ: 2026-12-19 23:00 +02:00
+// ВЕРСИЯ: v0.2  СТАТУС: DRAFT
+// ДАТА СОЗДАНИЯ: 2026-12-19 23:00 +02:00  ДАТА ОБНОВЛЕНИЯ: 2026-12-19 23:36 +02:00 (v0.2: REL480 L-480-CI-01 — файлы правил
+//   и всё в папке zavod/rules — только обычные файлы: символическая ссылка (в том числе наружу) — FILES_NOT_REGULAR)
 // ИСПОЛНИТЕЛЬ: Claude (аккаунт 1, сервер)
 // НАЗНАЧЕНИЕ: проверить реестр правил так же строго, как ядро (rules_gate.mjs parseRegistry), но своим кодом:
 //   формат, список файлов (безопасные пути, без повторов, без самого реестра, все файлы есть), цепочка каждой
@@ -8,7 +9,7 @@
 //   в папке zavod/rules нет файлов вне списка.
 // ЗАПУСК: node checks/static.mjs <корень хранилища> [путь к реестру относительно корня] [файл ключа для образца]
 // ВЫХОД: 0 — PASS; 1 — FAIL <код> <пояснение>; 2 — ошибка запуска.
-import { readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const REGISTRY = 'zavod/rules/RULES_REGISTRY.json';
@@ -60,6 +61,7 @@ for (const f of reg.files) {
   if (seen.has(f)) fail('FILES_BAD', `duplicate ${f}`);
   seen.add(f);
   const abs = join(root, f);
+  if (existsSync(abs) && lstatSync(abs).isSymbolicLink()) fail('FILES_NOT_REGULAR', f);
   if (!existsSync(abs) || !statSync(abs).isFile()) fail('FILES_MISSING', f);
 }
 if (!seen.has(KEY_FILE)) fail('KEY_NOT_LISTED', KEY_FILE);
@@ -73,6 +75,7 @@ function walk(dir) {
   const out = [];
   for (const e of readdirSync(join(root, dir), { withFileTypes: true })) {
     const rel = `${dir}/${e.name}`;
+    if (e.isSymbolicLink()) fail('FILES_NOT_REGULAR', rel);
     if (e.isDirectory()) out.push(...walk(rel)); else out.push(rel);
   }
   return out;
