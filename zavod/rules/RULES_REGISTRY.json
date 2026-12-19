@@ -1,0 +1,11 @@
+{
+  "format": "zavod-rules-registry@v1",
+  "files": [
+    "zavod/rules/OPERATOR_RULES_KEY.pub",
+    "zavod/rules/ROLES.md"
+  ],
+  "role_parents": {
+    "01_probe_curator": "OPERATOR",
+    "02_probe_codex_cell": "01_probe_curator"
+  }
+}
