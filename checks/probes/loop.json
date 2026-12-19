@@ -1,0 +1,1 @@
+{"format":"zavod-rules-registry@v1","files":["zavod/rules/OPERATOR_RULES_KEY.pub","zavod/rules/ROLES.md"],"role_parents":{"01_a":"02_b","02_b":"01_a"}}

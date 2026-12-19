@@ -1,0 +1,81 @@
+# ДОКУМЕНТ: .github/workflows/rules-checks.yml — четыре обязательные проверки хранилища правил «Завода»
+# ВЕРСИЯ: v0.1  СТАТУС: DRAFT  ДАТА СОЗДАНИЯ: 2026-12-19 23:05 +02:00  ИСПОЛНИТЕЛЬ: Claude (аккаунт 1, сервер)
+# НАЗНАЧЕНИЕ: имена заданий ровно static, pg16, engine-pg, engine-pg-probes (их требуют ядро и база). Хранилище открытое:
+#   проверки GitHub Actions бесплатны, секретов нет; запросы из чужих копий (fork) получают только право чтения.
+#   engine-pg и engine-pg-probes — настоящая интеграция с движком (ПЛАН_ВЫПУСКА_ЯДРА_v0_3.md, раздел 5); пока закреплённой
+#   части движка в хранилище нет, они честно падают с кодом ENGINE_ARTIFACT_MISSING.
+name: rules-checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: registry, files, roles, operator key
+        run: node checks/static.mjs .
+      - name: registry digest vs checks/EXPECTED_DIGEST.txt
+        run: node checks/digest.mjs . HEAD
+
+  pg16:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      pg:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 2s --health-retries 30
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: roles and files in PostgreSQL 16
+        run: psql -X -q -v ON_ERROR_STOP=1 -v reg="$(cat zavod/rules/RULES_REGISTRY.json)" -f checks/pg16.sql -At
+      - name: registry digest recomputed in PostgreSQL 16
+        run: >-
+          psql -X -q -v ON_ERROR_STOP=1 -v files="$(node checks/digest.mjs . HEAD --sql-input)"
+          -v expected="$(cat checks/EXPECTED_DIGEST.txt)" -f checks/engine_pg.sql -At
+      - name: negative samples (format level)
+        run: bash checks/probes.sh "$PWD"
+
+  engine-pg:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: engine integration
+        run: |
+          if [ ! -f engine/ENGINE_MANIFEST.txt ]; then
+            echo "FAIL ENGINE_ARTIFACT_MISSING: pinned engine part is not in this repository yet"; exit 1
+          fi
+          echo "FAIL ENGINE_TEST_NOT_WIRED"; exit 1
+
+  engine-pg-probes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: engine negative integration cases
+        run: |
+          if [ ! -f engine/ENGINE_MANIFEST.txt ]; then
+            echo "FAIL ENGINE_ARTIFACT_MISSING: pinned engine part is not in this repository yet"; exit 1
+          fi
+          echo "FAIL ENGINE_TEST_NOT_WIRED"; exit 1
